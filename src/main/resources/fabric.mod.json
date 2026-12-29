@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "goldbot",
+  "version": "1.0.0",
+  "name": "GoldBot",
+  "environment": "client",
+  "entrypoints": { "client": ["pl.goldbot.GoldBot"] },
+  "depends": { "fabricloader": ">=0.19.3", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*" }
+}
