@@ -4,18 +4,22 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
@@ -152,42 +156,39 @@ public class GoldBot implements ClientModInitializer {
         }
     }
 
-    /** Jedna porcja craftingu 9 -> 1 na wywołanie. */
+    /** Shift+LPM na recepturze w książce, potem shift+LPM na wyniku; powtarza do końca. */
     private void craft(Minecraft mc, LocalPlayer p, String input, State next) {
         if (!(p.containerMenu instanceof CraftingMenu menu)) {
             stop(p, "crafting table się zamknął");
             return;
         }
-        // 1) wynik gotowy: shift+klik
         if (menu.getSlot(0).hasItem()) {
             click(mc, p, 0, 0, ContainerInput.QUICK_MOVE);
             waited = 0;
             return;
         }
+        int total = count(p, menu, input, true);
         for (int i = 1; i <= 9; i++) {
-            if (menu.getSlot(i).hasItem()) return; // czekamy na serwer (timeout = brak miejsca)
+            ItemStack it = menu.getSlot(i).getItem();
+            if (is(it, input)) total += it.getCount();
         }
-        // 2) bierzemy największy stack i dobieramy do niego resztę
-        Slot best = null;
-        for (Slot s : menu.slots) {
-            if (s.container == p.getInventory() && is(s.getItem(), input)
-                    && (best == null || s.getItem().getCount() > best.getItem().getCount())) best = s;
-        }
-        if (best == null || count(p, menu, input, true) < 9) {
+        if (total < 9) {
             go(next);
             return;
         }
-        click(mc, p, best.index, 0, ContainerInput.PICKUP);
-        if (menu.getCarried().getCount() < menu.getCarried().getMaxStackSize()) {
-            click(mc, p, best.index, 0, ContainerInput.PICKUP_ALL);
+        String output = input.equals(NUGGET) ? INGOT : BLOCK;
+        ContextMap context = SlotDisplayContext.fromLevel(mc.level);
+        for (RecipeCollection collection : p.getRecipeBook().getCollections()) {
+            for (RecipeDisplayEntry entry : collection.getRecipes()) {
+                // 9 składników: odróżnia sztabki z bryłek od sztabek z bloku
+                if (entry.craftingRequirements().map(r -> r.size() == 9).orElse(false)
+                        && entry.resultItems(context).stream().anyMatch(r -> is(r, output))) {
+                    mc.gameMode.handlePlaceRecipe(menu.containerId, entry.id(), true);
+                    return;
+                }
+            }
         }
-        // 3) przeciągnięcie LPM rozkłada stack po równo na 9 pól
-        click(mc, p, -999, 0, ContainerInput.QUICK_CRAFT);
-        for (int i = 1; i <= 9; i++) click(mc, p, i, 1, ContainerInput.QUICK_CRAFT);
-        click(mc, p, -999, 2, ContainerInput.QUICK_CRAFT);
-        // 4) reszta z kursora wraca do ekwipunku
-        if (!menu.getCarried().isEmpty()) click(mc, p, best.index, 0, ContainerInput.PICKUP);
-        waited = 0;
+        stop(p, "brak receptury w książce: " + output);
     }
 
     /** Prawy klik na najbliższy blok o podanym id (w zasięgu ręki). */
