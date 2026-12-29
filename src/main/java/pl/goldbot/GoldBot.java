@@ -26,7 +26,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class GoldBot implements ClientModInitializer {
     // ===== USTAWIENIA =====
-    private static final int DELAY = 3;      // akcja co tyle ticków (20 ticków = 1 s)
+    private static final int DELAY = 5;      // akcja co tyle ticków (20 ticków = 1 s)
     private static final int OPEN_DELAY = 10; // czas na otwarcie bloku przez serwer
     private static final int CHEST_MIN = 576; // od tylu sztabek w skrzynce robi bloki
     private static final int TIMEOUT = 200;  // po tylu tickach czekania bot się zatrzyma
