@@ -26,7 +26,9 @@ import org.lwjgl.glfw.GLFW;
 
 public class GoldBot implements ClientModInitializer {
     // ===== USTAWIENIA =====
-    private static final int DELAY = 10;     // przerwa między akcjami (20 = 1 s); zwiększ przy lagach
+    private static final int DELAY = 2;      // akcja co tyle ticków (20 ticków = 1 s)
+    private static final int OPEN_DELAY = 10; // czas na otwarcie bloku przez serwer
+    private static final int CHEST_MIN = 576; // od tylu sztabek w skrzynce robi bloki
     private static final int TIMEOUT = 200;  // po tylu tickach czekania bot się zatrzyma
 
     private static final String NUGGET = "gold_nugget";
@@ -77,7 +79,7 @@ public class GoldBot implements ClientModInitializer {
             stop(p, "przekroczony czas na etapie " + state);
             return;
         }
-        wait = DELAY;
+        wait = DELAY - 1;
         step(mc, p);
     }
 
@@ -110,7 +112,10 @@ public class GoldBot implements ClientModInitializer {
             }
             case OPEN_TABLE -> {
                 if (menu instanceof CraftingMenu) go(State.CRAFT_INGOTS);
-                else if (!open && !use(mc, p, "crafting_table")) stop(p, "nie widzę crafting table obok");
+                else if (!open) {
+                    if (use(mc, p, "crafting_table")) wait = OPEN_DELAY;
+                    else stop(p, "nie widzę crafting table obok");
+                }
             }
             case CRAFT_INGOTS -> craft(mc, p, NUGGET, State.CRAFT_BLOCKS);
             case CRAFT_BLOCKS -> craft(mc, p, INGOT, State.CLOSE_TABLE);
@@ -119,8 +124,11 @@ public class GoldBot implements ClientModInitializer {
                 go(State.OPEN_CHEST);
             }
             case OPEN_CHEST -> {
-                if (open) go(State.DEPOSIT);
-                else if (!use(mc, p, "chest", "trapped_chest", "barrel")) stop(p, "nie widzę skrzynki obok");
+                if (open) {
+                    go(State.DEPOSIT);
+                    wait = 4; // czekamy na zawartość skrzynki
+                } else if (use(mc, p, "chest", "trapped_chest", "barrel")) wait = OPEN_DELAY;
+                else stop(p, "nie widzę skrzynki obok");
             }
             case DEPOSIT -> {
                 if (!open) {
@@ -133,13 +141,14 @@ public class GoldBot implements ClientModInitializer {
                     }
                 }
                 go(State.CHECK_CHEST);
+                wait = 4;
             }
             case CHECK_CHEST -> {
                 if (count(p, menu, BLOCK, true) > 0 || count(p, menu, INGOT, true) > 0) {
                     stop(p, "skrzynka jest pełna");
                     return;
                 }
-                craftAgain = count(p, menu, INGOT, false) >= 9;
+                craftAgain = count(p, menu, INGOT, false) >= CHEST_MIN;
                 if (craftAgain) {
                     for (Slot s : menu.slots) {
                         if (s.container != p.getInventory() && is(s.getItem(), INGOT)) {
